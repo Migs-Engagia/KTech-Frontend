@@ -1,3 +1,4 @@
+import { qualityFlagLabel } from "../../../utils/qualityFlags";
 import {
   Box,
   IconButton,
@@ -24,7 +25,7 @@ import dayjs from "dayjs";
 import PropTypes from "prop-types";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 
-const DEFAULT_ROW_COLOR = "#fffdf8";
+const DEFAULT_ROW_COLOR = "#ffffff";
 const VISITED_ROW_COLOR = "#e8f5e9";
 const DUPLICATE_ROW_COLOR = "#FFF3B0";
 
@@ -65,7 +66,7 @@ const buildDuplicateKey = (row) => {
 
 const DashboardTable = ({
   data,
-  user,
+  productLine,
   onAction,
   loading,
   pagination,
@@ -73,7 +74,7 @@ const DashboardTable = ({
   sortModel,
   setSortModel,
 }) => {
-  const isHogs = user.product_line === "Hogs/AH";
+  const isHogs = productLine === "Hogs/AH";
 
   // Column resizing state
   const [columnWidths, setColumnWidths] = useState({});
@@ -124,7 +125,14 @@ const DashboardTable = ({
       headerName: "Quality Raiser",
       sortable: true,
       defaultWidth: 120,
-      valueGetter: (value) => (value === true ? "Y" : "N"),
+      valueGetter: qualityFlagLabel,
+    },
+    {
+      field: "qptc",
+      headerName: "QPTC",
+      sortable: true,
+      defaultWidth: 100,
+      valueGetter: qualityFlagLabel,
     },
     {
       field: "dateOfVisit",
@@ -169,9 +177,9 @@ const DashboardTable = ({
   }, [data]);
 
   // Get column width with fallback to default
-  const getColumnWidth = (column) => {
+  const getColumnWidth = useCallback((column) => {
     return columnWidths[column.field] || column.defaultWidth;
-  };
+  }, [columnWidths]);
 
   // Column resizing handlers
   const handleResizeStart = useCallback((e, column) => {
@@ -337,8 +345,8 @@ const DashboardTable = ({
       );
     }
 
-    if (column.field === "qualityRaiser") {
-      return row[column.field] === true ? "Y" : "N";
+    if (column.field === "qualityRaiser" || column.field === "qptc") {
+      return qualityFlagLabel(row[column.field]);
     }
 
     if (column.field === "dateOfVisit") {
@@ -352,7 +360,7 @@ const DashboardTable = ({
 
   return (
     <Box
-      sx={{ overflow: "auto", width: "100%", boxShadow: 2, borderRadius: 3 }}
+      sx={{ overflow: "hidden", width: "100%", border: "1px solid #e2e8f0", borderRadius: 3 }}
     >
       <Box
         sx={{
@@ -361,8 +369,8 @@ const DashboardTable = ({
         }}
       >
         {/* Custom Table Implementation */}
-        <Paper sx={{ width: "100%", overflow: "hidden" }}>
-          <TableContainer sx={{ maxHeight: 700, overflow: "auto" }}>
+        <Paper elevation={0} sx={{ width: "100%", overflow: "hidden" }}>
+          <TableContainer tabIndex={0} role="region" aria-label="Recruitment records — scroll horizontally for more columns" sx={{ maxHeight: 700, overflow: "auto" }}>
             <Table stickyHeader sx={{ minWidth: 1200 }} ref={tableRef}>
               <TableHead>
                 <TableRow>
@@ -372,11 +380,12 @@ const DashboardTable = ({
                       key={column.field}
                       sx={{
                         position: "sticky",
-                        left: frozenColumns.slice(0, index).reduce((acc, col) => acc + getColumnWidth(col), 0),
+                        left: { xs: "auto", lg: frozenColumns.slice(0, index).reduce((acc, col) => acc + getColumnWidth(col), 0) },
                         zIndex: 4,
-                        backgroundColor: "#fffdf8",
+                        backgroundColor: "#f8fafc",
                         fontWeight: 600,
-                        fontSize: "0.875rem",
+                        fontSize: "0.7rem",
+                        textTransform: "uppercase",
                         borderRight: index === frozenColumns.length - 1 ? "2px solid #d0d0d0" : "",
                         width: getColumnWidth(column),
                         minWidth: getColumnWidth(column),
@@ -469,9 +478,10 @@ const DashboardTable = ({
                     <TableCell
                       key={column.field}
                       sx={{
-                        backgroundColor: "#fffdf8",
+                        backgroundColor: "#f8fafc",
                         fontWeight: 600,
-                        fontSize: "0.875rem",
+                        fontSize: "0.7rem",
+                        textTransform: "uppercase",
                         width: getColumnWidth(column),
                         minWidth: getColumnWidth(column),
                         maxWidth: getColumnWidth(column),
@@ -570,7 +580,7 @@ const DashboardTable = ({
                       sx={{
                         textAlign: "center",
                         padding: "60px 16px",
-                        backgroundColor: "#fffdf8",
+                        backgroundColor: "#ffffff",
                         borderBottom: "1px solid #e0e0e0",
                       }}
                     >
@@ -608,8 +618,8 @@ const DashboardTable = ({
                           <TableCell
                             key={column.field}
                             sx={{
-                              position: "sticky",
-                              left: frozenColumns.slice(0, index).reduce((acc, col) => acc + getColumnWidth(col), 0),
+                              position: { xs: "static", lg: "sticky" },
+                              left: { xs: "auto", lg: frozenColumns.slice(0, index).reduce((acc, col) => acc + getColumnWidth(col), 0) },
                               zIndex: 2,
                               backgroundColor: rowBackgroundColor,
                               borderRight: index === frozenColumns.length - 1 ? "2px solid #d0d0d0" : "",
@@ -667,7 +677,7 @@ const DashboardTable = ({
             onRowsPerPageChange={handleChangeRowsPerPage}
             sx={{
               borderTop: "1px solid #e0e0e0",
-              backgroundColor: "#fffdf8",
+              backgroundColor: "#ffffff",
             }}
           />
         </Paper>
@@ -749,7 +759,7 @@ const DashboardTable = ({
 
 DashboardTable.propTypes = {
   data: PropTypes.array.isRequired,
-  user: PropTypes.object.isRequired,
+  productLine: PropTypes.string.isRequired,
   onAction: PropTypes.func.isRequired,
   loading: PropTypes.bool.isRequired,
   pagination: PropTypes.object.isRequired,
