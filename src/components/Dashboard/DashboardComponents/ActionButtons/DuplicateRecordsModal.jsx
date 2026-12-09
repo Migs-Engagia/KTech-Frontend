@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import PropTypes from "prop-types";
 import {
   Dialog,
@@ -27,7 +27,7 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 
-import axios from "../../../../utils/axiosInstance";
+import { useLkApi, useLkProduct } from "../../../../utils/lkProduct";
 import CsvExport from "../../../../utils/CSV/CsvExport";
 import {
   getProvinceCities,
@@ -35,6 +35,8 @@ import {
 } from "../../../../utils/locationFilters";
 
 const DuplicateRecordsModal = ({ open, onClose }) => {
+  const axios = useLkApi();
+  const { productLine } = useLkProduct();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [sortModel, setSortModel] = useState([]);
@@ -84,7 +86,7 @@ const DuplicateRecordsModal = ({ open, onClose }) => {
   ];
 
   // Fetch duplicate records
-  const fetchDuplicateRecords = async () => {
+  const fetchDuplicateRecords = useCallback(async () => {
     try {
       setLoading(true);
       
@@ -126,10 +128,10 @@ const DuplicateRecordsModal = ({ open, onClose }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [axios, pagination.page, pagination.limit, searchQuery, filters, sortModel]);
 
   // Fetch filter options
-  const fetchFilterOptions = async () => {
+  const fetchFilterOptions = useCallback(async () => {
     try {
       const response = await axios.get("/dashboard/fetchDuplicateFilterOptions.json");
       const { data } = response.data;
@@ -137,19 +139,19 @@ const DuplicateRecordsModal = ({ open, onClose }) => {
     } catch (error) {
       console.error("Error fetching filter options:", error);
     }
-  };
+  }, [axios]);
 
   useEffect(() => {
     if (open) {
       fetchDuplicateRecords();
       fetchFilterOptions();
     }
-  }, [open, pagination.page, pagination.limit, searchQuery, filters, sortModel]);
+  }, [open, fetchDuplicateRecords, fetchFilterOptions]);
 
   // Get column width with fallback to default
-  const getColumnWidth = (column) => {
+  const getColumnWidth = useCallback((column) => {
     return columnWidths[column.field] || column.defaultWidth;
-  };
+  }, [columnWidths]);
 
   // Column resizing handlers
   const handleResizeStart = useCallback((e, column) => {
@@ -298,6 +300,7 @@ const DuplicateRecordsModal = ({ open, onClose }) => {
                   filename="DuplicateRecords.csv"
                   headers={columns.map(col => col.headerName)}
                   queryParams={{
+                    product_line: productLine,
                     search: searchQuery,
                     filters: {
                       ...filters,
@@ -581,7 +584,7 @@ const FilterDialog = ({
     setPendingFilters(filters);
   }, [filters]);
 
-  const provinceCities = filterOptions.provinceCities || {};
+  const provinceCities = useMemo(() => filterOptions.provinceCities || {}, [filterOptions.provinceCities]);
   const availableCities = getProvinceCities(
     pendingFilters.province,
     provinceCities

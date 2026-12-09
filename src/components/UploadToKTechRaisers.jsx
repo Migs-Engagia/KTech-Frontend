@@ -1,29 +1,31 @@
+import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions,
   Typography,
   CircularProgress,
-  Button,
   Box,
 } from "@mui/material";
-import axios from "../utils/axiosInstance";
+import { useLkApi } from "../utils/lkProduct";
+import { isLegacyEmptyAnswersStop, parseBatchProgress } from "../utils/syncProgress";
 
 const UploadToKtechRaisers = ({
   showResultModal,
   uploadFormRecords,
   setUploadFormRecords,
 }) => {
+  const axios = useLkApi();
   const [total, setTotal] = useState(null);
+  const [processed, setProcessed] = useState(0);
   const [uploaded, setUploaded] = useState(0);
-  const [lastId, setLastId] = useState(0);
+  const [failed, setFailed] = useState(0);
   const [uploading, setUploading] = useState(false);
   const BATCH_SIZE = 200;
 
-  const uploadedRef = useRef(0);
   const abortRef = useRef(false);
+  const startUploadRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -34,88 +36,104 @@ const UploadToKtechRaisers = ({
   useEffect(() => {
     if (uploadFormRecords === true || uploadFormRecords === "true") {
       const run = async () => {
-        await startUpload();
+        await startUploadRef.current();
         setUploadFormRecords("false");
         localStorage.setItem("upload_form_records", "false");
       };
       run();
     }
-  }, [uploadFormRecords]);
+  }, [uploadFormRecords, setUploadFormRecords]);
 
   const startUpload = async () => {
     abortRef.current = false;
     setUploading(true);
+    setProcessed(0);
     setUploaded(0);
-    setLastId(0);
-    uploadedRef.current = 0;
+    setFailed(0);
 
     try {
       const res = await axios.get("/KTechRaisers/countKtechToUpload.json");
-      if (res.data?.success) {
-        const count = res.data.count;
-        setTotal(count);
-
-        if (count === 0) {
-          setUploading(false);
-          showResultModal("success", "No records to upload.");
-          return;
-        }
-
-        await uploadBatch(count, 0);
-      } else {
-        throw new Error("Failed to get pending count");
+      if (typeof res.data !== "object" || res.data === null) {
+        throw new Error("Backend returned a non-JSON response. Check the backend error log.");
       }
-    } catch (err) {
-      setUploading(false);
-      showResultModal("error", "Error fetching pending count.");
-    }
-  };
+      if (res.data?.success !== true) {
+        throw new Error(res.data?.message || "Failed to get pending count.");
+      }
+      const count = Number(res.data.count);
+      if (!Number.isInteger(count) || count < 0) {
+        throw new Error("Backend returned an invalid pending count.");
+      }
+      setTotal(count);
+      if (count === 0) {
+        showResultModal("success", "No records to upload.");
+        return;
+      }
 
-  const uploadBatch = async (totalCount, lastId) => {
-    if (abortRef.current) {
-      console.log("Upload aborted.");
-      return;
-    }
+      let cursor = 0;
+      let scanned = 0;
+      let saved = 0;
+      let skipped = 0;
+      let ignored = 0;
 
-    try {
-      const res = await axios.post(
-        "/KTechRaisers/upload-from-answered-forms.json",
-        {
-          limit: BATCH_SIZE,
-          last_id: lastId,
-        }
-      );
-
-      if (res.data?.success) {
-        const batchUploaded = res.data.uploadedCount;
-        const newUploaded = uploadedRef.current + batchUploaded;
-        const newLastId = res.data.lastProcessedId;
-
-        uploadedRef.current = newUploaded;
-        setUploaded(newUploaded);
-        setLastId(newLastId);
-
-        if (batchUploaded === 0 || newUploaded >= totalCount) {
-          setUploading(false);
-          showResultModal(
-            "success",
-            `Sync completed (${newUploaded} record/s synced).`
+      while (!abortRef.current) {
+        const batch = await axios.post(
+          "/KTechRaisers/upload-from-answered-forms.json",
+          { limit: BATCH_SIZE, last_id: cursor },
+          { timeout: 60000 }
+        );
+        if (typeof batch.data !== "object" || batch.data?.success !== true) {
+          throw new Error(
+            typeof batch.data === "string"
+              ? "Backend returned a non-JSON response. Check the backend error log."
+              : batch.data?.message || "Batch upload failed."
           );
-        } else {
-          await new Promise((r) => setTimeout(r, 200));
-          await uploadBatch(totalCount, newLastId);
         }
-      } else {
-        throw new Error(res.data?.message || "Batch upload failed");
+
+        const { processedCount, uploadedCount, failedCount, ignoredCount, lastProcessedId } = parseBatchProgress(batch.data);
+        if (processedCount === 0) break;
+        if (lastProcessedId <= cursor) {
+          throw new Error("Batch cursor did not advance; sync stopped to avoid a loop.");
+        }
+
+        cursor = lastProcessedId;
+        scanned += processedCount;
+        saved += uploadedCount;
+        skipped += failedCount;
+        ignored += ignoredCount;
+        setProcessed(scanned);
+        setUploaded(saved);
+        setFailed(skipped);
+        if (isLegacyEmptyAnswersStop({ uploadedCount, failedCount, ignoredCount })) break;
+        if (processedCount < BATCH_SIZE) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
+
+      if (abortRef.current) return;
+      const remainingRes = await axios.get("/KTechRaisers/countKtechToUpload.json");
+      const remaining = remainingRes.data?.success ? Number(remainingRes.data.count) : "unknown";
+      showResultModal(
+        skipped > 0 ? "error" : "success",
+        ignored > 0 && skipped === 0
+          ? `Sync completed (${saved} record/s synced).`
+          : `Sync finished: ${saved} synced, ${skipped} skipped, ${remaining} still pending.`
+      );
     } catch (err) {
+      const backendMessage = err.response?.data?.message;
+      const nonJsonResponse = typeof err.response?.data === "string";
+      showResultModal("error", backendMessage || (
+        nonJsonResponse
+          ? `Backend returned a non-JSON response (HTTP ${err.response.status}). Check the backend error log.`
+          : err.message || "Sync failed."
+      ));
+    } finally {
       setUploading(false);
-      showResultModal("error", err.message);
     }
   };
+
+  startUploadRef.current = startUpload;
 
   const getPercentage = () =>
-    total && uploaded ? Math.round((uploaded / total) * 100) : 0;
+    total ? Math.min(100, Math.round((processed / total) * 100)) : 0;
 
   return (
     <Dialog open={uploading} maxWidth="xs" fullWidth>
@@ -142,9 +160,17 @@ const UploadToKtechRaisers = ({
             </Typography>
           </Box>
         </Box>
+        <Typography variant="body2">
+          {processed.toLocaleString()} of {Number(total || 0).toLocaleString()} checked · {uploaded.toLocaleString()} synced · {failed.toLocaleString()} skipped
+        </Typography>
       </DialogContent>
     </Dialog>
   );
 };
 
+UploadToKtechRaisers.propTypes = {
+  showResultModal: PropTypes.func.isRequired,
+  uploadFormRecords: PropTypes.oneOfType([PropTypes.bool, PropTypes.string]),
+  setUploadFormRecords: PropTypes.func.isRequired,
+};
 export default UploadToKtechRaisers;

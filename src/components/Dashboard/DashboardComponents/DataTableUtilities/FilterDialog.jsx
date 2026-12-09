@@ -1,5 +1,6 @@
-import axios from "../../../../utils/axiosInstance";
-import { useState, useEffect } from "react";
+import PropTypes from "prop-types";
+import { useLkApi } from "../../../../utils/lkProduct";
+import { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -35,6 +36,7 @@ const FilterDialog = ({
   filterOptions,
   setFilterOptions,
 }) => {
+  const axios = useLkApi();
   const [pendingFilters, setPendingFilters] = useState({
     province: "All",
     city: "All",
@@ -47,7 +49,7 @@ const FilterDialog = ({
   });
 
   const [loadingFilters, setLoadingFilters] = useState(false);
-  const provinceCities = filterOptions.provinceCities || {};
+  const provinceCities = useMemo(() => filterOptions.provinceCities || {}, [filterOptions.provinceCities]);
   const availableCities = getProvinceCities(
     pendingFilters.province,
     provinceCities
@@ -72,10 +74,15 @@ const FilterDialog = ({
   };
 
   useEffect(() => {
-    if (open && filterOptions?.provinces?.length === 0) {
-      fetchFilterOptions();
-    }
-  }, [open]);
+    if (!open || filterOptions?.provinces?.length !== 0) return;
+    let active = true;
+    setLoadingFilters(true);
+    axios.get("/dashboard/fetchFilterOptions.json")
+      .then(({ data }) => { if (active) setFilterOptions(data.data); })
+      .catch((error) => console.error("Error fetching filter options:", error))
+      .finally(() => { if (active) setLoadingFilters(false); });
+    return () => { active = false; };
+  }, [open, filterOptions?.provinces?.length, axios, setFilterOptions]);
 
   useEffect(() => {
     if (open) {
@@ -100,20 +107,6 @@ const FilterDialog = ({
       }));
     }
   }, [pendingFilters.province, pendingFilters.city, provinceCities]);
-
-  const fetchFilterOptions = async () => {
-    // setLoading(true);
-    setLoadingFilters(true);
-    try {
-      const response = await axios.get("/dashboard/fetchFilterOptions.json");
-      const { data } = response.data;
-      setFilterOptions(data);
-    } catch (error) {
-      console.error("Error fetching filter options:", error);
-    } finally {
-      setLoadingFilters(false);
-    }
-  };
 
   const handleDisabled = () => {
     const lkDateCreatedFrom = pendingFilters.lkDateCreatedFrom;
@@ -322,4 +315,13 @@ const FilterDialog = ({
   );
 };
 
+FilterDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onApply: PropTypes.func.isRequired,
+  filters: PropTypes.object.isRequired,
+  setFilters: PropTypes.func.isRequired,
+  filterOptions: PropTypes.shape({ provinces: PropTypes.array, provinceCities: PropTypes.object }).isRequired,
+  setFilterOptions: PropTypes.func.isRequired,
+};
 export default FilterDialog;

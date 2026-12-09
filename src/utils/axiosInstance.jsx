@@ -2,7 +2,8 @@
 import axios from "axios";
 
 const apiUrl = import.meta.env.VITE_API_URL;
-const baseURL = apiUrl || "http://localhost:94/api";
+const baseURL = apiUrl || (import.meta.env.DEV ? "http://localhost:94/api" : undefined);
+if (!baseURL) throw new Error("Missing API configuration.");
 
 const axiosInstance = axios.create({
   baseURL,
