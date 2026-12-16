@@ -3,7 +3,7 @@ import { createTheme } from "@mui/material/styles";
 const theme = createTheme({
   palette: {
     primary: {
-      main: "#EF4444",
+      main: "#df1748",
       contrastText: "#FFFFFF",
     },
     secondary: {
@@ -11,7 +11,7 @@ const theme = createTheme({
       contrastText: "#212121",
     },
     background: {
-      default: "#FFFDF8",
+      default: "#f3f7fb",
       paper: "#FFFFFF",
     },
     info: {
@@ -27,8 +27,8 @@ const theme = createTheme({
       main: "#D32F2F",
     },
     text: {
-      primary: "#1C2B36",
-      secondary: "#555",
+      primary: "#172b3a",
+      secondary: "#64748b",
     },
     neutral: {
       main: "#FCD5B5",
@@ -40,6 +40,7 @@ const theme = createTheme({
   },
   typography: {
     fontFamily: "'Inter', 'Roboto', sans-serif",
+    fontSize: 14,
     button: {
       fontWeight: 600,
       textTransform: "none",
@@ -48,8 +49,11 @@ const theme = createTheme({
   },
   components: {
     MuiButton: {
+      defaultProps: { disableElevation: true },
       styleOverrides: {
         root: {
+          borderRadius: 7,
+          "&:focus-visible": { outline: "2px solid currentColor", outlineOffset: 3 },
           "&:focus": {
             outline: "none",
             boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.3)", // Soft red glow
@@ -69,6 +73,8 @@ const theme = createTheme({
         },
       },
     },
+    MuiOutlinedInput: { styleOverrides: { root: { borderRadius: 8, backgroundColor: "#fff" }, notchedOutline: { borderColor: "#dce3eb" } } },
+    MuiTableCell: { styleOverrides: { head: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".025em", color: "#334155", backgroundColor: "#f8fafc" }, root: { borderColor: "#e8edf2" } } },
     MuiInputLabel: {
       styleOverrides: {
         root: {

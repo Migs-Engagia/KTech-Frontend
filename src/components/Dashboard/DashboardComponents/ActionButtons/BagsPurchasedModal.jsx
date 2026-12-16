@@ -12,8 +12,9 @@ import {
   CircularProgress,
   Tooltip,
 } from "@mui/material";
-import axios from "../../../../utils/axiosInstance";
+import { useLkApi } from "../../../../utils/lkProduct";
 import { useState, useEffect } from "react";
+import PropTypes from "prop-types";
 import dayjs from "dayjs";
 
 import ConfirmationModal from "../../../ConfirmationDialogs/ConfirmationModal";
@@ -29,48 +30,29 @@ const quarters = [
 ];
 
 const BagsPurchasedModal = ({ open, onClose, onSave, row }) => {
+  const axios = useLkApi();
   const [bagsPerMonth, setBagsPerMonth] = useState({});
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
   const [showConfirm, setShowConfirm] = useState(false);
   useEffect(() => {
-    let isMounted = true;
-
-    if (open) {
-      fetchBagsPurchased(isMounted);
-    } else {
+    let active = true;
+    if (!open) {
       setBagsPerMonth({});
       setErrors({});
       setLoading(false);
+      return;
     }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [open]);
-
-  const fetchBagsPurchased = async (isMounted) => {
     setLoading(true);
-    try {
-      const response = await axios.post("/dashboard/fetchBagsPurchased.json", {
-        id: row?.id,
-      });
-
-      if (response.data?.success && isMounted) {
-        setBagsPerMonth(response.data.data.bags_per_month || {});
-      }
-    } catch (error) {
-      if (error?.response?.status === 401) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        navigate("/signin");
-      }
-      console.error("Error fetching bags purchased data:", error);
-    } finally {
-      if (isMounted) setLoading(false);
-    }
-  };
+    axios.post("/dashboard/fetchBagsPurchased.json", { id: row?.id })
+      .then(({ data }) => {
+        if (active && data?.success) setBagsPerMonth(data.data.bags_per_month || {});
+      })
+      .catch((error) => console.error("Error fetching bags purchased data:", error))
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [open, row?.id, axios]);
 
   const handleChange = (month, value) => {
     if (!/^\d*$/.test(value)) return;
@@ -222,4 +204,10 @@ const BagsPurchasedModal = ({ open, onClose, onSave, row }) => {
   );
 };
 
+BagsPurchasedModal.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  row: PropTypes.shape({ id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]) }),
+};
 export default BagsPurchasedModal;

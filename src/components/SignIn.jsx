@@ -13,6 +13,7 @@ import { AccountCircle } from "@mui/icons-material";
 import useAuth from "../hooks/UseAuth";
 import axios from "../utils/axiosInstance";
 import ProgressModal from "./ProgressModal";
+import { loginErrorMessage } from "../utils/loginError";
 
 const SignIn = () => {
   const { login } = useAuth();
@@ -36,9 +37,7 @@ const SignIn = () => {
         setError("Google login failed. Please try again.");
       }
     } catch (error) {
-      console.error("Google Login Error", error);
-      const msg = error?.response?.data?.message || "Google Sign-In failed.";
-      setError(msg);
+      setError(loginErrorMessage(error));
     } finally {
       setLoading(false);
     }
